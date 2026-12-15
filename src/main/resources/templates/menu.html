@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><title>오후 트럭</title><body>
+<header>오후 트럭 / [[${open?'영업 중':'영업 종료'}]]
+<form th:if="${admin}" method="post" action="/logout"><button>로그아웃</button></form></header>
+<form th:unless="${admin}" action="/lookup"><input name="number" type="number" min="1" required placeholder="주문번호" style="width:55%"><button>상태 조회</button></form><p th:if="${notice}" th:text="${notice}"></p>
+<th:block th:if="${admin}">
+<form method="post" action="/manage"><button name="dish" value="0" th:text="${open?'영업 종료':'영업 시작'}"></button></form>
+<h1>주문 관리</h1>
+<form><input type="date" name="date" th:value="${date}" required><button>조회 · 새로고침</button></form>
+<p>[[${rows.size()}]]건 · 주문 합계 [[${sum}]]원</p>
+<section th:each="t : ${rows}">
+<div><small>#[[${t.id}]] · [[${t.channel}]] · [[${t.placed.toLocalTime().toString().substring(0,5)}]]</small>
+[[${t.summary}]]<br>[[${t.total}]]원 · <strong th:text="${t.status}"></strong></div>
+<form th:if="${t.stage lt 2}" method="post" action="/next">
+<input type="hidden" name="date" th:value="${date}"><input type="hidden" name="id" th:value="${t.id}">
+<button name="stage" th:value="${t.stage}" th:text="${t.stage==0?'조리 시작':'완료'}"></button></form></section>
+</th:block>
+<h1 th:text="${admin?'현장 주문 · 메뉴 관리':'오늘의 메뉴'}"></h1>
+<form id="sale" method="post" action="/order">
+<input type="hidden" name="counter" th:value="${admin.toString()}"><input type="hidden" name="nonce" th:value="${nonce}"></form>
+<article th:data-id="${d.id}" th:each="d : ${dishes}">
+<img th:src="${d.photo}" th:alt="${d.name}">
+<div><b th:text="${d.name}"></b><small>[[${d.price}]]원</small><strong th:if="${d.sold}">품절</strong></div>
+<select form="sale" th:if="${open and !d.sold}" th:name="|q${d.id}|" th:data-price="${d.price}" th:aria-label="|﻿${d.name} 수량|"><option th:each="i : ${#numbers.sequence(0,9)}" th:value="${i}">[[${i}]]개</option></select>
+<form th:if="${admin}" action="/manage" method="post"><button name="dish" th:value="${d.id}" th:text="${d.sold?'판매 재개':'품절 처리'}"></button></form></article>
+<footer th:if="${open}"><b id="total">0원</b><button form="sale" th:text="${admin?'현장 결제 확인':'모의 결제하기'}"></button></footer>
+<script th:unless="${admin}">
+const snapshot=String(!!document.querySelector('footer'))+':['+[...document.querySelectorAll('article strong')].map(x=>x.closest('article').dataset.id).join(', ')+']';
+setInterval(async()=>{
+ try{
+  const r=await fetch('/availability',{cache:'no-store'});
+  if(r.ok && (await r.text())!==snapshot)location.reload();
+ }catch{}
+},5000);
+</script>
+<script>
+const sale=document.querySelector('#sale');
+function amount(){
+ const sum=[...document.querySelectorAll('select')].reduce((a,x)=>a+x.value*x.dataset.price,0);
+ if(document.querySelector('#total'))document.querySelector('#total').textContent=sum.toLocaleString()+'원';
+ return sum;
+}
+window.onpageshow=amount; document.onchange=amount;
+sale.onsubmit=()=>{const n=amount();if(!n){alert('수량을 선택해 주세요');return false}
+return confirm(n.toLocaleString()+'원 주문을 접수할까요? 실제 결제는 진행되지 않아요.')};
+</script></body></html>
