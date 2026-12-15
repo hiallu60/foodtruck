@@ -46,3 +46,4 @@ data/
 *.log
 .aws/
 
+.gradle-local/

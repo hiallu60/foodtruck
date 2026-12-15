@@ -1,0 +1,33 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="/style.css"><title>오후 트럭</title><script defer src="/truck.js"></script></head>
+<body th:data-rev="${shift.revision ?: 0}" th:data-menu="${shift.menuRevision ?: 0}" data-page="admin" th:data-day="${today}" th:data-static="${history}">
+<header><a class="brand" href="/">오후 트럭</a><b th:text="${shift.active?'영업 중':'영업 종료'}"></b></header>
+<p id="toast" role="status" th:text="${notice}"></p>
+
+<a class="primary" href="/admin/menu">＋ 현장 주문 · 메뉴 관리 →</a>
+<header><h1 th:text="${history?'영업 내역':'주문 관리'}"></h1>
+<form th:if="${!history or !shift.active}" method="post" action="/manage" onsubmit="return confirm('영업 상태를 변경할까요?')">
+<input type="hidden" name="dish" value="0"><button name="value" th:value="${!shift.active}" th:text="${shift.active?'영업 종료':'영업 시작'}"></button></form></header>
+<th:block th:unless="${history}">
+<nav><a th:each="label,i : ${ {'미접수','조리중','완료'} }" th:href="|/admin?tab=${i.index}|" th:classappend="${tab==i.index?'active':''}">[[${label}]] · [[${counts[i.index]}]]</a></nav>
+<small th:if="${tab lt 2}">주문 순서대로 맨 위부터 처리해 주세요.</small>
+</th:block>
+<th:block th:if="${history}">
+<form action="/admin"><input type="date" name="date" th:max="${today}" th:value="${date}" required> <button>조회</button></form>
+<nav class="stats"><span>총 주문<b>[[${count}]]건</b></span><span>완료<b>[[${counts[2]}]]건</b></span><span>취소<b>[[${cancelled}]]건</b></span></nav>
+<section class="sales"><div>완료 주문 판매량<b id="sold">[[${sold}]]개</b></div><div>완료 매출<b>[[${#numbers.formatInteger(sum,1,'COMMA')}]]원</b></div></section>
+<section class="chart"><h2>메뉴별 판매 수량</h2><small>완료 주문만 집계 · 미접수 [[${counts[0]}]]건, 조리중 [[${counts[1]}]]건 제외</small>
+<div class="bar" th:each="entry : ${sales}"><span th:text="${entry.key}"></span><meter min="0" th:max="${peak}" th:value="${entry.value}" th:aria-label="${entry.key}"></meter><b>[[${entry.value}]]개</b></div></section>
+<h2>전체 주문 내역</h2>
+</th:block>
+<section th:if="${rows.isEmpty()}">표시할 주문이 없습니다.</section>
+<section th:each="t,i : ${rows}">
+<div><small>#[[${t.id}]] · [[${t.channel}]] · [[${t.placed.toLocalTime().toString().substring(0,5)}]]</small>
+<b th:text="${t.summary}"></b><br>[[${#numbers.formatInteger(t.total,1,'COMMA')}]]원 · <strong th:text="${t.status}"></strong><small th:if="${t.stage==1 or t.stage==2}">결제 수단 · [[${t.paymentLabel}]]</small></div>
+<form th:if="${!history and tab lt 2 and i.first}" method="post" action="/next">
+<input type="hidden" name="id" th:value="${t.id}"><input type="hidden" name="stage" th:value="${tab}">
+<th:block th:if="${tab==0}"><small>결제 확인 후 선택하면 바로 접수됩니다.</small>
+<button name="payment" value="CARD">카드결제</button> <button name="payment" value="TRANSFER">계좌이체</button></th:block>
+<button th:if="${tab==1}">완료 처리</button></form></section>
+<header><a th:if="${shift.active and history}" href="/admin">주문 관리</a><a th:href="|/admin?date=${today}|">오늘 내역</a>
+<form method="post" action="/logout"><button>로그아웃</button></form></header>
+</body></html>

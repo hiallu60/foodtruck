@@ -1,45 +1,35 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><title>오후 트럭</title><body>
-<header>오후 트럭 / [[${open?'영업 중':'영업 종료'}]]
-<form th:if="${admin}" method="post" action="/logout"><button>로그아웃</button></form></header>
-<form th:unless="${admin}" action="/lookup"><input name="number" type="number" min="1" required placeholder="주문번호" style="width:55%"><button>상태 조회</button></form><p th:if="${notice}" th:text="${notice}"></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="/style.css"><title>오후 트럭</title><script defer src="/truck.js"></script></head>
+<body th:data-rev="${shift.revision ?: 0}" th:data-menu="${shift.menuRevision ?: 0}" th:data-page="${admin?'counter':'menu'}">
+<header><a class="brand" href="/">오후 트럭</a><b th:if="${admin or shift.active}" th:text="${shift.active?'영업 중':'영업 종료'}"></b></header>
+<p id="toast" role="status" th:text="${notice}"></p>
+
 <th:block th:if="${admin}">
-<form method="post" action="/manage"><button name="dish" value="0" th:text="${open?'영업 종료':'영업 시작'}"></button></form>
-<h1>주문 관리</h1>
-<form><input type="date" name="date" th:value="${date}" required><button>조회 · 새로고침</button></form>
-<p>[[${rows.size()}]]건 · 주문 합계 [[${sum}]]원</p>
-<section th:each="t : ${rows}">
-<div><small>#[[${t.id}]] · [[${t.channel}]] · [[${t.placed.toLocalTime().toString().substring(0,5)}]]</small>
-[[${t.summary}]]<br>[[${t.total}]]원 · <strong th:text="${t.status}"></strong></div>
-<form th:if="${t.stage lt 2}" method="post" action="/next">
-<input type="hidden" name="date" th:value="${date}"><input type="hidden" name="id" th:value="${t.id}">
-<button name="stage" th:value="${t.stage}" th:text="${t.stage==0?'조리 시작':'완료'}"></button></form></section>
+<a class="primary" href="/admin">← 주문 관리</a>
+<details><summary>＋ 메뉴 추가</summary>
+<form action="/dish" method="post" enctype="multipart/form-data" class="stack">
+<label>메뉴명 <input name="name" required maxlength="30"></label>
+<label>가격(원) <input type="number" name="price" required min="1" max="1000000"></label>
+<label>사진 · JPG 또는 PNG, 최대 1MB<input type="file" name="image" accept="image/jpeg,image/png" onchange="this.setCustomValidity(this.files[0]?.size>1048576?'1MB 이하로 선택해 주세요':'')"></label>
+<label>또는 이미지 주소 <input type="url" name="url" placeholder="https://" maxlength="250"></label>
+<button>메뉴 등록</button></form></details>
+<details><summary>− 메뉴 제거</summary>
+<p>판매 목록에서만 제거됩니다. 기존 주문과 정산 기록은 유지됩니다.</p>
+<form th:each="d : ${dishes}" method="post" action="/dish/remove" class="remove" onsubmit="return confirm(this.querySelector('span').textContent+' 메뉴를 제거할까요?')">
+<span>[[${d.name}]] · [[${#numbers.formatInteger(d.price,1,'COMMA')}]]원</span>
+<button name="id" th:value="${d.id}">제거</button></form>
+<small th:if="${dishes.isEmpty()}">제거할 메뉴가 없습니다.</small></details></th:block>
+<th:block th:unless="${admin}">
+<form action="/lookup"><input name="number" type="number" min="1" required placeholder="주문번호" style="width:55%"> <button>상태 조회</button></form>
+<details th:unless="${mine.isEmpty()}" open><summary>내 주문 · 이 브라우저</summary>
+<a class="mine" th:each="t : ${mine}" th:href="|/lookup?number=${t.id}|">#[[${t.id}]] · [[${t.summary}]] <strong th:data-watch="${t.id}" th:data-stage="${t.stage}" th:text="${t.status}"></strong></a></details>
 </th:block>
 <h1 th:text="${admin?'현장 주문 · 메뉴 관리':'오늘의 메뉴'}"></h1>
 <form id="sale" method="post" action="/order">
 <input type="hidden" name="counter" th:value="${admin.toString()}"><input type="hidden" name="nonce" th:value="${nonce}"></form>
-<article th:data-id="${d.id}" th:each="d : ${dishes}">
+<article th:each="d : ${dishes}">
 <img th:src="${d.photo}" th:alt="${d.name}">
-<div><b th:text="${d.name}"></b><small>[[${d.price}]]원</small><strong th:if="${d.sold}">품절</strong></div>
-<select form="sale" th:if="${open and !d.sold}" th:name="|q${d.id}|" th:data-price="${d.price}" th:aria-label="|﻿${d.name} 수량|"><option th:each="i : ${#numbers.sequence(0,9)}" th:value="${i}">[[${i}]]개</option></select>
-<form th:if="${admin}" action="/manage" method="post"><button name="dish" th:value="${d.id}" th:text="${d.sold?'판매 재개':'품절 처리'}"></button></form></article>
-<footer th:if="${open}"><b id="total">0원</b><button form="sale" th:text="${admin?'현장 결제 확인':'모의 결제하기'}"></button></footer>
-<script th:unless="${admin}">
-const snapshot=String(!!document.querySelector('footer'))+':['+[...document.querySelectorAll('article strong')].map(x=>x.closest('article').dataset.id).join(', ')+']';
-setInterval(async()=>{
- try{
-  const r=await fetch('/availability',{cache:'no-store'});
-  if(r.ok && (await r.text())!==snapshot)location.reload();
- }catch{}
-},5000);
-</script>
-<script>
-const sale=document.querySelector('#sale');
-function amount(){
- const sum=[...document.querySelectorAll('select')].reduce((a,x)=>a+x.value*x.dataset.price,0);
- if(document.querySelector('#total'))document.querySelector('#total').textContent=sum.toLocaleString()+'원';
- return sum;
-}
-window.onpageshow=amount; document.onchange=amount;
-sale.onsubmit=()=>{const n=amount();if(!n){alert('수량을 선택해 주세요');return false}
-return confirm(n.toLocaleString()+'원 주문을 접수할까요? 실제 결제는 진행되지 않아요.')};
-</script></body></html>
+<div><b th:text="${d.name}"></b><small>[[${#numbers.formatInteger(d.price,1,'COMMA')}]]원</small><strong th:if="${d.sold}">품절</strong></div>
+<select form="sale" th:if="${shift.active and !d.sold}" th:name="|q${d.id}|" th:data-price="${d.price}" th:aria-label="|${d.name} 수량|"><option th:each="i : ${#numbers.sequence(0,9)}" th:value="${i}">[[${i}]]개</option></select>
+<form th:if="${admin}" action="/manage" method="post"><input name="value" type="hidden" th:value="${!d.sold}"><button name="dish" th:value="${d.id}" th:text="${d.sold?'판매 재개':'품절 처리'}"></button></form></article>
+<footer th:if="${shift.active}"><b id="total">0원</b><button form="sale" th:text="${admin?'현장 주문 등록':'주문하기'}"></button></footer>
+</body></html>
